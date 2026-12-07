@@ -238,6 +238,67 @@
       color: white;
       border-color: #8b5cf6;
     }
+
+    /* 트랙 역할 설정 패널 */
+    #track-panel {
+      background: #172033;
+      border-bottom: 1px solid #293548;
+      padding: 10px 20px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 190px;
+      overflow-y: auto;
+    }
+    #track-panel.visible { display: flex; }
+    .track-panel-title {
+      font-size: 0.85rem;
+      color: var(--accent-blue);
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 2px;
+    }
+    .track-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.88rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .track-row:nth-child(odd) { background: rgba(15, 23, 42, 0.55); }
+    .track-name {
+      min-width: 190px;
+      color: var(--text-muted);
+      transition: 0.2s;
+    }
+    .track-name strong { color: var(--text-main); }
+    .track-row.muted .track-name {
+      opacity: 0.4;
+      text-decoration: line-through;
+    }
+    .track-row select {
+      background: #0f172a;
+      color: var(--text-main);
+      border: 1px solid #475569;
+      border-left-width: 4px;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .track-row select:focus { outline: 1px solid var(--accent-blue); }
+    .mute-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      color: var(--text-muted);
+      user-select: none;
+    }
+    .mute-label input { accent-color: #ef4444; cursor: pointer; }
+    .track-row.muted .mute-label { color: #ef4444; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -263,6 +324,12 @@
       <span>마디</span>
     </div>
     <span id="file-status" style="color: #38bdf8;">파일을 선택하면 악보와 반주가 준비됩니다.</span>
+  </div>
+
+  <!-- MIDI 트랙 역할 설정 패널 -->
+  <div id="track-panel">
+    <div class="track-panel-title">🎼 MIDI 트랙 역할 설정 (역할 선택 · 음소거)</div>
+    <div id="track-rows"></div>
   </div>
 
   <main>
@@ -329,8 +396,22 @@
     let melodyOn = true;
     let activeSection = null; // { start: 1, end: 8, name: 'Verse' }
     let parsedMidi = null;
-    let synths = [];
-    let melodySynth = null;
+    let trackSettings = [];  // [{ role, muted }] 트랙별 설정
+    let trackChannels = [];  // 재생 시 트랙별 사운드 채널 { gain, nodes, role }
+    let melodySynthRefs = [];// 멜로디 역할 신디사이저 (하단 멜로디 ON/OFF 연동)
+
+    const ROLE_OPTIONS = [
+      ["melody", "멜로디 (Melody)"],
+      ["piano", "피아노/건반 (Piano)"],
+      ["bass", "베이스 (Bass)"],
+      ["drums", "드럼 (Drums)"],
+      ["strings", "스트링/패드 (Strings)"],
+      ["accomp", "기타 반주 (Accompaniment)"]
+    ];
+    const ROLE_COLORS = {
+      melody: "#8b5cf6", piano: "#38bdf8", bass: "#f97316",
+      drums: "#ef4444", strings: "#22c55e", accomp: "#fbbf24"
+    };
     let progressTimer = null;
 
     // 1. 시벨리우스 XML 로드 및 섹션 자동 감지
@@ -344,7 +425,7 @@
       document.getElementById("file-status").textContent = `악보 로드 완료: ${file.name}`;
     });
 
-    // 2. 로직 MIDI 로드
+    // 2. 로직 MIDI 로드 → 트랙 자동 분석 & 역할 기본값 추천
     document.getElementById("mid-input").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -354,8 +435,80 @@
         bpm = Math.round(parsedMidi.header.tempos[0].bpm);
         updateDisplays();
       }
-      document.getElementById("file-status").textContent = `MIDI 로드 완료 (${parsedMidi.tracks.length}트랙, ${bpm} BPM)`;
+      trackSettings = buildDefaultSettings(parsedMidi);
+      renderTrackPanel();
+      document.getElementById("file-status").textContent = `MIDI 로드 완료 (${parsedMidi.tracks.length}트랙, ${bpm} BPM) - 트랙 역할을 확인하세요`;
     });
+
+    // 채널 10번(인덱스 9)은 드럼, 트랙 순서와 평균 음높이로 역할 자동 추천
+    function buildDefaultSettings(midi) {
+      const roles = midi.tracks.map((t, idx) => {
+        if (t.channel === 9) return "drums";
+        if (idx === 0 && t.notes.length > 0) return "melody";
+        return "piano";
+      });
+      let bassIdx = -1, lowestAvg = 128;
+      midi.tracks.forEach((t, idx) => {
+        if (roles[idx] === "drums" || t.notes.length === 0) return;
+        const avg = t.notes.reduce((s, n) => s + n.midi, 0) / t.notes.length;
+        if (avg < lowestAvg) { lowestAvg = avg; bassIdx = idx; }
+      });
+      if (bassIdx > 0) roles[bassIdx] = "bass";
+      return midi.tracks.map(() => ({ role: "piano", muted: false })).map((s, idx) => ({ ...s, role: roles[idx] }));
+    }
+
+    function renderTrackPanel() {
+      const panel = document.getElementById("track-panel");
+      const rows = document.getElementById("track-rows");
+      rows.innerHTML = "";
+      parsedMidi.tracks.forEach((track, idx) => {
+        const setting = trackSettings[idx];
+        const row = document.createElement("div");
+        row.className = "track-row" + (setting.muted ? " muted" : "");
+
+        const name = document.createElement("span");
+        name.className = "track-name";
+        const strong = document.createElement("strong");
+        strong.textContent = `Track ${idx + 1}`;
+        name.appendChild(strong);
+        name.appendChild(document.createTextNode(` (음표 ${track.notes.length}개)`));
+
+        const select = document.createElement("select");
+        ROLE_OPTIONS.forEach(([value, label]) => {
+          const opt = document.createElement("option");
+          opt.value = value;
+          opt.textContent = label;
+          select.appendChild(opt);
+        });
+        select.value = setting.role;
+        select.style.borderLeftColor = ROLE_COLORS[setting.role];
+        select.addEventListener("change", () => {
+          setting.role = select.value;
+          select.style.borderLeftColor = ROLE_COLORS[setting.role];
+          if (isPlaying) startPlayback(null); // 역할 변경 시 새 사운드로 즉시 반영
+        });
+
+        const muteLabel = document.createElement("label");
+        muteLabel.className = "mute-label";
+        const muteBox = document.createElement("input");
+        muteBox.type = "checkbox";
+        muteBox.checked = setting.muted;
+        muteBox.addEventListener("change", () => {
+          setting.muted = muteBox.checked;
+          row.classList.toggle("muted", setting.muted);
+          const channel = trackChannels[idx];
+          if (channel) channel.gain.gain.rampTo(setting.muted ? 0 : 1, 0.05);
+        });
+        muteLabel.appendChild(muteBox);
+        muteLabel.appendChild(document.createTextNode("음소거"));
+
+        row.appendChild(name);
+        row.appendChild(select);
+        row.appendChild(muteLabel);
+        rows.appendChild(row);
+      });
+      panel.classList.add("visible");
+    }
 
     // 3. MIDI 스케줄링 및 재생 시작
     async function startPlayback(startScoreMeasure = null) {
@@ -374,31 +527,24 @@
       Tone.Transport.bpm.value = bpm;
       Tone.Transport.cancel();
 
-      // 신디사이저 초기화
-      synths.forEach(s => s.dispose());
-      synths = [];
-      if (melodySynth) melodySynth.dispose();
-
-      melodySynth = new Tone.PolySynth(Tone.Synth, {
-        oscillator: { type: "triangle" },
-        volume: melodyOn ? -4 : -100
-      }).toDestination();
+      // 트랙별 사운드 채널 초기화 (역할별 신디사이저 + 음소거 게인)
+      buildChannels();
 
       if (parsedMidi) {
         parsedMidi.tracks.forEach((track, idx) => {
-          // 1번 트랙(또는 채널 0)을 멜로디로 간주
-          const isMelodyTrack = idx === 0 || track.channel === 0;
-          const synth = isMelodyTrack ? melodySynth : new Tone.PolySynth(Tone.Synth, {
-            oscillator: { type: "sine" },
-            volume: -10
-          }).toDestination();
-          if (!isMelodyTrack) synths.push(synth);
+          const channel = trackChannels[idx];
+          const role = channel.role;
 
           track.notes.forEach(note => {
             Tone.Transport.schedule((time) => {
-              const transposedMidi = note.midi + transpose;
-              const freq = Tone.Frequency(transposedMidi, "midi");
-              synth.triggerAttackRelease(freq, note.duration, time, note.velocity);
+              if (role === "drums") {
+                // 드럼은 조옮김의 영향을 받지 않는 타악기로 재생
+                playDrumNote(channel.nodes, note.midi, time, note.velocity);
+              } else {
+                const transposedMidi = note.midi + transpose;
+                const freq = Tone.Frequency(transposedMidi, "midi");
+                channel.nodes[0].triggerAttackRelease(freq, note.duration, time, note.velocity);
+              }
             }, note.time);
           });
         });
@@ -437,6 +583,89 @@
           }
         }
       }, 60);
+    }
+
+    // 역할별 사운드 채널 생성
+    function buildChannels() {
+      trackChannels.forEach(c => {
+        c.nodes.forEach(n => n.dispose());
+        c.gain.dispose();
+      });
+      trackChannels = [];
+      melodySynthRefs = [];
+      if (!parsedMidi) return;
+
+      parsedMidi.tracks.forEach((track, idx) => {
+        const setting = trackSettings[idx] || { role: "piano", muted: false };
+        const gain = new Tone.Gain(setting.muted ? 0 : 1).toDestination();
+        const nodes = [];
+
+        if (setting.role === "drums") {
+          const kick = new Tone.MembraneSynth({
+            pitchDecay: 0.05, octaves: 6, volume: -2
+          }).connect(gain);
+          const snare = new Tone.NoiseSynth({
+            noise: { type: "white" },
+            envelope: { attack: 0.001, decay: 0.2, sustain: 0 },
+            volume: -10
+          }).connect(gain);
+          const hatFilter = new Tone.Filter(8000, "highpass").connect(gain);
+          const hat = new Tone.NoiseSynth({
+            noise: { type: "white" },
+            envelope: { attack: 0.001, decay: 0.05, sustain: 0 },
+            volume: -18
+          }).connect(hatFilter);
+          nodes.push(kick, snare, hat, hatFilter);
+        } else if (setting.role === "bass") {
+          const lp = new Tone.Filter(500, "lowpass").connect(gain);
+          const bass = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sawtooth" },
+            envelope: { attack: 0.01, decay: 0.25, sustain: 0.7, release: 0.6 },
+            volume: -4
+          }).connect(lp);
+          nodes.push(bass, lp);
+        } else if (setting.role === "strings") {
+          const pad = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            envelope: { attack: 0.4, decay: 0.4, sustain: 0.9, release: 1.4 },
+            volume: -12
+          }).connect(gain);
+          nodes.push(pad);
+        } else if (setting.role === "melody") {
+          const mel = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            volume: melodyOn ? -4 : -100
+          }).connect(gain);
+          melodySynthRefs.push(mel);
+          nodes.push(mel);
+        } else if (setting.role === "accomp") {
+          const acc = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" },
+            volume: -8
+          }).connect(gain);
+          nodes.push(acc);
+        } else { // piano
+          const piano = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "triangle" },
+            volume: -10
+          }).connect(gain);
+          nodes.push(piano);
+        }
+
+        trackChannels[idx] = { gain, nodes, role: setting.role };
+      });
+    }
+
+    // 드럼 노트: 음높이 대역에 따라 킥/스네어/하이햇으로 분기
+    function playDrumNote(nodes, midi, time, velocity) {
+      const [kick, snare, hat] = nodes;
+      if (midi <= 36) {
+        kick.triggerAttackRelease("C1", "8n", time, velocity);
+      } else if (midi <= 50) {
+        snare.triggerAttackRelease("16n", time, velocity);
+      } else {
+        hat.triggerAttackRelease("64n", time, velocity);
+      }
     }
 
     function stopPlayback(resetUi = true) {
@@ -501,9 +730,9 @@
       melodyOn = !melodyOn;
       e.target.classList.toggle("active", melodyOn);
       e.target.textContent = melodyOn ? "🎵 멜로디 ON" : "🔇 멜로디 OFF";
-      if (melodySynth) {
-        melodySynth.volume.value = melodyOn ? -4 : -100;
-      }
+      melodySynthRefs.forEach(s => {
+        s.volume.value = melodyOn ? -4 : -100;
+      });
     });
 
     function updateDisplays() {
