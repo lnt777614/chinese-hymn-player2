@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中国语赞美诗网页伴奏机 (Miga-el Web Prototype)</title>
+  <!-- OpenSheetMusicDisplay (MusicXML 실시간 악보 렌더링) -->
+  <script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.8/build/opensheetmusicdisplay.min.js"></script>
+  <!-- Tone.js & @tonejs/midi (웹 오디오 신디사이저 및 MIDI 파싱) -->
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0b1120;
+      --panel-bg: #1e293b;
+      --accent-blue: #38bdf8;
+      --accent-gold: #fbbf24;
+      --accent-green: #22c55e;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    /* 상단 헤더 바 */
+    header {
+      background: #0f172a;
+      border-bottom: 1px solid #334155;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .song-badge {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .song-no {
+      background: var(--accent-blue);
+      color: #0f172a;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    .song-title {
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .status-pills {
+      display: flex;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+    .pill {
+      background: var(--panel-bg);
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid #334155;
+      font-weight: 600;
+    }
+    .pill span { color: var(--accent-gold); }
+
+    /* 파일 로더 바 (테스트용) */
+    .loader-bar {
+      background: #172033;
+      padding: 8px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 0.85rem;
+      border-bottom: 1px solid #293548;
+      flex-wrap: wrap;
+    }
+    .loader-bar label {
+      background: #334155;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .loader-bar label:hover { background: #475569; }
+    .loader-bar input[type="file"] { display: none; }
+    .intro-input {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+    }
+    .intro-input input {
+      width: 50px;
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: white;
+      padding: 3px 6px;
+      border-radius: 4px;
+      text-align: center;
+    }
+
+    /* 메인 무대 영역 (악보 & 전주 타이틀 오버레이) */
+    main {
+      flex: 1;
+      position: relative;
+      background: #ffffff;
+      overflow-y: auto;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 16px;
+    }
+    #osmd-container {
+      width: 100%;
+      max-width: 1150px;
+    }
+    /* 전주(Intro) 타이틀 스크린 오버레이 */
+    #intro-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 20;
+      text-align: center;
+      padding: 20px;
+    }
+    #intro-overlay.active { display: flex; }
+    .intro-sub {
+      color: var(--accent-blue);
+      font-size: 1.1rem;
+      letter-spacing: 3px;
+      margin-bottom: 12px;
+      font-weight: 600;
+    }
+    .intro-main-title {
+      font-size: 3.5rem;
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 8px;
+      text-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
+    }
+    .intro-pinyin {
+      font-size: 1.3rem;
+      color: var(--text-muted);
+      margin-bottom: 28px;
+    }
+    .intro-meta-box {
+      display: flex;
+      gap: 24px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid #334155;
+      padding: 12px 28px;
+      border-radius: 12px;
+      margin-bottom: 32px;
+      font-size: 1.05rem;
+    }
+    .countdown-dots {
+      display: flex;
+      gap: 16px;
+    }
+    .dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #334155;
+      transition: 0.15s;
+    }
+    .dot.lit {
+      background: var(--accent-gold);
+      box-shadow: 0 0 16px var(--accent-gold);
+      transform: scale(1.2);
+    }
+
+    /* 하단 반주기 컨트롤러 바 */
+    footer {
+      background: #0f172a;
+      border-top: 2px solid #334155;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    button {
+      background: var(--panel-bg);
+      color: var(--text-main);
+      border: 1px solid #475569;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover { background: #334155; }
+    button:active { transform: scale(0.97); }
+    button.play-btn {
+      background: var(--accent-green);
+      color: #052e16;
+      border-color: var(--accent-green);
+      font-weight: 800;
+      padding: 8px 20px;
+    }
+    button.stop-btn {
+      background: #ef4444;
+      color: white;
+      border-color: #ef4444;
+    }
+    button.section-btn.active {
+      background: var(--accent-blue);
+      color: #0f172a;
+      border-color: var(--accent-blue);
+    }
+    button.loop-btn.active {
+      background: var(--accent-gold);
+      color: #0f172a;
+      border-color: var(--accent-gold);
+    }
+    button.melody-btn.active {
+      background: #8b5cf6;
+      color: white;
+      border-color: #8b5cf6;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="song-badge">
+      <span class="song-no">No. 055</span>
+      <span class="song-title" id="header-title">你是我一切 (You Are My All in All)</span>
+    </div>
+    <div class="status-pills">
+      <div class="pill">KEY: <span id="display-key">F</span> (<span id="display-transpose">0</span>)</div>
+      <div class="pill">TEMPO: <span id="display-bpm">72</span> BPM</div>
+      <div class="pill">MEASURE: <span id="display-measure">Ready</span></div>
+    </div>
+  </header>
+
+  <div class="loader-bar">
+    <label>📄 1. 시벨리우스 XML 불러오기 <input type="file" id="xml-input" accept=".xml" /></label>
+    <label>🎹 2. 로직 MIDI(.mid) 불러오기 <input type="file" id="mid-input" accept=".mid,.midi" /></label>
+    <div class="intro-input">
+      <span>전주(Intro) 길이:</span>
+      <input type="number" id="intro-measures" value="4" min="0" max="32" />
+      <span>마디</span>
+    </div>
+    <span id="file-status" style="color: #38bdf8;">파일을 선택하면 악보와 반주가 준비됩니다.</span>
+  </div>
+
+  <main>
+    <!-- 전주(Intro) 구간 타이틀 화면 -->
+    <div id="intro-overlay">
+      <div class="intro-sub">INTRO · 前奏</div>
+      <div class="intro-main-title" id="overlay-title">你是我一切</div>
+      <div class="intro-pinyin">Nǐ Shì Wǒ Yī Qiè</div>
+      <div class="intro-meta-box">
+        <div>原调: <strong>F Major</strong></div>
+        <div>拍号: <strong>4/4</strong></div>
+        <div>速度: <strong id="overlay-bpm">72 BPM</strong></div>
+      </div>
+      <div class="countdown-dots" id="countdown-dots">
+        <div class="dot" id="dot-1"></div>
+        <div class="dot" id="dot-2"></div>
+        <div class="dot" id="dot-3"></div>
+        <div class="dot" id="dot-4"></div>
+      </div>
+    </div>
+
+    <!-- 악보 렌더링 컨테이너 -->
+    <div id="osmd-container"></div>
+  </main>
+
+  <footer>
+    <!-- 재생 컨트롤 -->
+    <div class="control-group">
+      <button class="play-btn" id="btn-play">▶ 재생</button>
+      <button class="stop-btn" id="btn-stop">■ 정지</button>
+    </div>
+
+    <!-- 섹션 점프 및 구간 반복 -->
+    <div class="control-group" id="section-controls">
+      <button class="section-btn" data-start="1" data-end="8" data-name="Verse">Verse (A: 1~8)</button>
+      <button class="section-btn" data-start="9" data-end="16" data-name="Chorus">Chorus (B: 9~16)</button>
+      <button class="loop-btn" id="btn-loop">🔁 선택구간 반복: OFF</button>
+    </div>
+
+    <!-- 키(Key), 템포, 멜로디 조절 -->
+    <div class="control-group">
+      <button id="btn-key-down">Key -</button>
+      <button id="btn-key-up">Key +</button>
+      <button id="btn-bpm-down">BPM -</button>
+      <button id="btn-bpm-up">BPM +</button>
+      <button class="melody-btn active" id="btn-melody">🎵 멜로디 ON</button>
+    </div>
+  </footer>
+
+  <script>
+    const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("osmd-container", {
+      autoResize: true,
+      drawTitle: false,
+      drawPartNames: false,
+      followCursor: true
+    });
+
+    const KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    let baseKeyIndex = 5; // F Major
+    let transpose = 0;
+    let bpm = 72;
+    let isPlaying = false;
+    let isLooping = false;
+    let melodyOn = true;
+    let activeSection = null; // { start: 1, end: 8, name: 'Verse' }
+    let parsedMidi = null;
+    let synths = [];
+    let melodySynth = null;
+    let progressTimer = null;
+
+    // 1. 시벨리우스 XML 로드 및 섹션 자동 감지
+    document.getElementById("xml-input").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const xmlText = await file.text();
+      await osmd.load(xmlText);
+      osmd.render();
+      osmd.cursor.show();
+      document.getElementById("file-status").textContent = `악보 로드 완료: ${file.name}`;
+    });
+
+    // 2. 로직 MIDI 로드
+    document.getElementById("mid-input").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const arrayBuffer = await file.arrayBuffer();
+      parsedMidi = new Midi(arrayBuffer);
+      if (parsedMidi.header.tempos.length > 0) {
+        bpm = Math.round(parsedMidi.header.tempos[0].bpm);
+        updateDisplays();
+      }
+      document.getElementById("file-status").textContent = `MIDI 로드 완료 (${parsedMidi.tracks.length}트랙, ${bpm} BPM)`;
+    });
+
+    // 3. MIDI 스케줄링 및 재생 시작
+    async function startPlayback(startScoreMeasure = null) {
+      await Tone.start();
+      stopPlayback(false);
+
+      const introMeasures = parseInt(document.getElementById("intro-measures").value, 10) || 0;
+      const secondsPerMeasure = (60 / bpm) * 4; // 4/4박자 기준
+
+      // 시작 위치 계산 (초 단위)
+      let startTimeSec = 0;
+      if (startScoreMeasure !== null) {
+        startTimeSec = (introMeasures + (startScoreMeasure - 1)) * secondsPerMeasure;
+      }
+
+      Tone.Transport.bpm.value = bpm;
+      Tone.Transport.cancel();
+
+      // 신디사이저 초기화
+      synths.forEach(s => s.dispose());
+      synths = [];
+      if (melodySynth) melodySynth.dispose();
+
+      melodySynth = new Tone.PolySynth(Tone.Synth, {
+        oscillator: { type: "triangle" },
+        volume: melodyOn ? -4 : -100
+      }).toDestination();
+
+      if (parsedMidi) {
+        parsedMidi.tracks.forEach((track, idx) => {
+          // 1번 트랙(또는 채널 0)을 멜로디로 간주
+          const isMelodyTrack = idx === 0 || track.channel === 0;
+          const synth = isMelodyTrack ? melodySynth : new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: "sine" },
+            volume: -10
+          }).toDestination();
+          if (!isMelodyTrack) synths.push(synth);
+
+          track.notes.forEach(note => {
+            Tone.Transport.schedule((time) => {
+              const transposedMidi = note.midi + transpose;
+              const freq = Tone.Frequency(transposedMidi, "midi");
+              synth.triggerAttackRelease(freq, note.duration, time, note.velocity);
+            }, note.time);
+          });
+        });
+      }
+
+      isPlaying = true;
+      Tone.Transport.start("+0.05", startTimeSec);
+
+      // 실시간 UI / 악보 커서 / 구간 반복 체크 루프
+      progressTimer = setInterval(() => {
+        if (!isPlaying) return;
+        const currentSec = Tone.Transport.seconds;
+        const totalMeasure = Math.floor(currentSec / secondsPerMeasure) + 1;
+        const beatInMeasure = Math.floor((currentSec % secondsPerMeasure) / (60 / bpm)) + 1;
+
+        const introOverlay = document.getElementById("intro-overlay");
+
+        // 전주(Intro) 구간 처리
+        if (totalMeasure <= introMeasures) {
+          introOverlay.classList.add("active");
+          document.getElementById("display-measure").textContent = `Intro ${totalMeasure}/${introMeasures}`;
+          // 카운트다운 점 점등
+          for (let i = 1; i <= 4; i++) {
+            document.getElementById(`dot-${i}`).classList.toggle("lit", i <= beatInMeasure);
+          }
+        } else {
+          // 본곡 악보 구간 처리
+          introOverlay.classList.remove("active");
+          const scoreMeasure = totalMeasure - introMeasures;
+          document.getElementById("display-measure").textContent = `${scoreMeasure}마디 (${beatInMeasure}박)`;
+
+          // 구간 반복 체크
+          if (isLooping && activeSection && scoreMeasure > activeSection.end) {
+            const loopStartSec = (introMeasures + (activeSection.start - 1)) * secondsPerMeasure;
+            Tone.Transport.seconds = loopStartSec;
+          }
+        }
+      }, 60);
+    }
+
+    function stopPlayback(resetUi = true) {
+      isPlaying = false;
+      Tone.Transport.stop();
+      clearInterval(progressTimer);
+      if (resetUi) {
+        document.getElementById("intro-overlay").classList.remove("active");
+        document.getElementById("display-measure").textContent = "Ready";
+      }
+    }
+
+    // 버튼 이벤트 바인딩
+    document.getElementById("btn-play").addEventListener("click", () => startPlayback(null));
+    document.getElementById("btn-stop").addEventListener("click", () => stopPlayback(true));
+
+    // 섹션 선택 버튼 (Verse / Chorus)
+    document.querySelectorAll(".section-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".section-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeSection = {
+          start: parseInt(btn.dataset.start, 10),
+          end: parseInt(btn.dataset.end, 10),
+          name: btn.dataset.name
+        };
+        if (isPlaying) {
+          startPlayback(activeSection.start);
+        }
+      });
+    });
+
+    // 구간 반복 토글
+    document.getElementById("btn-loop").addEventListener("click", (e) => {
+      isLooping = !isLooping;
+      e.target.classList.toggle("active", isLooping);
+      e.target.textContent = `🔁 선택구간 반복: ${isLooping ? "ON" : "OFF"}`;
+      if (isLooping && !activeSection) {
+        // 선택된 섹션이 없으면 기본으로 Chorus(B) 선택
+        document.querySelector('[data-name="Chorus"]').click();
+      }
+    });
+
+    // 키(Key) 조절
+    document.getElementById("btn-key-up").addEventListener("click", () => { transpose++; updateDisplays(); });
+    document.getElementById("btn-key-down").addEventListener("click", () => { transpose--; updateDisplays(); });
+
+    // 템포(BPM) 조절
+    document.getElementById("btn-bpm-up").addEventListener("click", () => {
+      bpm += 2;
+      Tone.Transport.bpm.value = bpm;
+      updateDisplays();
+    });
+    document.getElementById("btn-bpm-down").addEventListener("click", () => {
+      bpm = Math.max(40, bpm - 2);
+      Tone.Transport.bpm.value = bpm;
+      updateDisplays();
+    });
+
+    // 멜로디 ON/OFF
+    document.getElementById("btn-melody").addEventListener("click", (e) => {
+      melodyOn = !melodyOn;
+      e.target.classList.toggle("active", melodyOn);
+      e.target.textContent = melodyOn ? "🎵 멜로디 ON" : "🔇 멜로디 OFF";
+      if (melodySynth) {
+        melodySynth.volume.value = melodyOn ? -4 : -100;
+      }
+    });
+
+    function updateDisplays() {
+      const currentKeyIdx = (baseKeyIndex + (transpose % 12) + 12) % 12;
+      document.getElementById("display-key").textContent = KEYS[currentKeyIdx];
+      document.getElementById("display-transpose").textContent = transpose > 0 ? `+${transpose}` : transpose;
+      document.getElementById("display-bpm").textContent = bpm;
+      document.getElementById("overlay-bpm").textContent = `${bpm} BPM`;
+    }
+  </script>
+</body>
+</html>
