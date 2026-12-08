@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>中国语赞美诗网页伴奏机 (Miga-el Web Prototype)</title>
-  <!-- OpenSheetMusicDisplay (MusicXML 실시간 악보 렌더링) -->
-  <script src="https://cdn.jsdelivr.net/npm/opensheetmusicdisplay@1.8.8/build/opensheetmusicdisplay.min.js"></script>
+  <title>찬양 반주기</title>
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <!-- Tone.js & @tonejs/midi (웹 오디오 신디사이저 및 MIDI 파싱) -->
   <script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.js"></script>
@@ -13,6 +13,7 @@
     :root {
       --bg-dark: #0b1120;
       --panel-bg: #1e293b;
+      --panel-border: #334155;
       --accent-blue: #38bdf8;
       --accent-gold: #fbbf24;
       --accent-green: #22c55e;
@@ -23,385 +24,482 @@
     body {
       background-color: var(--bg-dark);
       color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-      height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      min-height: 100vh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
-    /* 상단 헤더 바 */
+
+    /* ===== 헤더 (로그인 후 표시) ===== */
     header {
       background: #0f172a;
-      border-bottom: 1px solid #334155;
+      border-bottom: 1px solid var(--panel-border);
       padding: 10px 20px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-    }
-    .song-badge {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    .song-no {
-      background: var(--accent-blue);
-      color: #0f172a;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 6px;
-      font-size: 1rem;
-    }
-    .song-title {
-      font-size: 1.3rem;
-      font-weight: 700;
-      letter-spacing: 1px;
-    }
-    .status-pills {
-      display: flex;
-      gap: 8px;
-      font-size: 0.9rem;
-    }
-    .pill {
-      background: var(--panel-bg);
-      padding: 5px 12px;
-      border-radius: 20px;
-      border: 1px solid #334155;
-      font-weight: 600;
-    }
-    .pill span { color: var(--accent-gold); }
-
-    /* 파일 로더 바 (테스트용) */
-    .loader-bar {
-      background: #172033;
-      padding: 8px 20px;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 0.85rem;
-      border-bottom: 1px solid #293548;
       flex-wrap: wrap;
     }
-    .loader-bar label {
-      background: #334155;
-      padding: 5px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    .loader-bar label:hover { background: #475569; }
-    .loader-bar input[type="file"] { display: none; }
-    .intro-input {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: var(--text-muted);
-    }
-    .intro-input input {
-      width: 50px;
-      background: #0f172a;
-      border: 1px solid #475569;
-      color: white;
-      padding: 3px 6px;
-      border-radius: 4px;
-      text-align: center;
-    }
-
-    /* 메인 무대 영역 (악보 & 전주 타이틀 오버레이) */
-    main {
-      flex: 1;
-      position: relative;
-      background: #ffffff;
-      overflow-y: auto;
-      display: flex;
-      justify-content: center;
-      align-items: flex-start;
-      padding: 16px;
-    }
-    #osmd-container {
-      width: 100%;
-      max-width: 1150px;
-    }
-    /* 전주(Intro) 타이틀 스크린 오버레이 */
-    #intro-overlay {
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
-      display: none;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      z-index: 20;
-      text-align: center;
-      padding: 20px;
-    }
-    #intro-overlay.active { display: flex; }
-    .intro-sub {
-      color: var(--accent-blue);
-      font-size: 1.1rem;
-      letter-spacing: 3px;
-      margin-bottom: 12px;
-      font-weight: 600;
-    }
-    .intro-main-title {
-      font-size: 3.5rem;
+    .app-title {
+      font-size: 1.15rem;
       font-weight: 800;
-      color: #ffffff;
-      margin-bottom: 8px;
-      text-shadow: 0 4px 20px rgba(56, 189, 248, 0.3);
+      letter-spacing: 1px;
+      color: var(--accent-blue);
     }
-    .intro-pinyin {
-      font-size: 1.3rem;
+    .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-tabs button {
+      background: transparent;
       color: var(--text-muted);
-      margin-bottom: 28px;
-    }
-    .intro-meta-box {
-      display: flex;
-      gap: 24px;
-      background: rgba(15, 23, 42, 0.8);
-      border: 1px solid #334155;
-      padding: 12px 28px;
-      border-radius: 12px;
-      margin-bottom: 32px;
-      font-size: 1.05rem;
-    }
-    .countdown-dots {
-      display: flex;
-      gap: 16px;
-    }
-    .dot {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: #334155;
+      border: 1px solid transparent;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
       transition: 0.15s;
     }
-    .dot.lit {
-      background: var(--accent-gold);
-      box-shadow: 0 0 16px var(--accent-gold);
-      transform: scale(1.2);
-    }
-
-    /* 하단 반주기 컨트롤러 바 */
-    footer {
-      background: #0f172a;
-      border-top: 2px solid #334155;
-      padding: 12px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-    }
-    .control-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    button {
-      background: var(--panel-bg);
-      color: var(--text-main);
-      border: 1px solid #475569;
-      padding: 8px 14px;
-      border-radius: 8px;
-      font-size: 0.95rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    button:hover { background: #334155; }
-    button:active { transform: scale(0.97); }
-    button.play-btn {
-      background: var(--accent-green);
-      color: #052e16;
-      border-color: var(--accent-green);
-      font-weight: 800;
-      padding: 8px 20px;
-    }
-    button.stop-btn {
-      background: #ef4444;
-      color: white;
-      border-color: #ef4444;
-    }
-    button.section-btn.active {
+    .nav-tabs button:hover { color: var(--text-main); background: var(--panel-bg); }
+    .nav-tabs button.active {
       background: var(--accent-blue);
       color: #0f172a;
-      border-color: var(--accent-blue);
     }
-    button.loop-btn.active {
-      background: var(--accent-gold);
-      color: #0f172a;
-      border-color: var(--accent-gold);
+    .user-chip {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 0.85rem; color: var(--text-muted);
     }
-    button.melody-btn.active {
-      background: #8b5cf6;
-      color: white;
-      border-color: #8b5cf6;
+    .user-chip .badge-admin {
+      background: var(--accent-gold); color: #0f172a;
+      padding: 2px 8px; border-radius: 10px; font-weight: 700; font-size: 0.75rem;
+    }
+    .user-chip button {
+      background: var(--panel-bg); color: var(--text-muted);
+      border: 1px solid var(--panel-border); border-radius: 6px;
+      padding: 4px 10px; cursor: pointer; font-size: 0.8rem;
     }
 
-    /* 트랙 역할 설정 패널 */
+    main { flex: 1; overflow-y: auto; padding: 24px; }
+    .page { display: none; max-width: 1150px; margin: 0 auto; }
+    .page.active { display: block; }
+    .page-title { font-size: 1.4rem; font-weight: 800; margin-bottom: 16px; }
+
+    /* ===== 로그인 화면 ===== */
+    #page-login {
+      display: none;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      max-width: none;
+    }
+    #page-login.active { display: flex; }
+    .login-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 36px;
+      width: 380px;
+      max-width: 92vw;
+      text-align: center;
+    }
+    .login-card h1 { font-size: 1.6rem; margin-bottom: 6px; }
+    .login-card .sub { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 24px; }
+    .login-card input {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid #475569;
+      color: var(--text-main);
+      padding: 11px 14px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+    }
+    .login-card input:focus { outline: 1px solid var(--accent-blue); }
+    .login-card .btn-main {
+      width: 100%;
+      background: var(--accent-green);
+      color: #052e16;
+      border: none;
+      padding: 11px;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+    .login-card .btn-main:hover { filter: brightness(1.1); }
+    .login-toggle {
+      margin-top: 14px;
+      color: var(--accent-blue);
+      background: none; border: none;
+      cursor: pointer; font-size: 0.88rem;
+    }
+    .form-msg { font-size: 0.85rem; min-height: 1.2em; margin-bottom: 8px; }
+    .form-msg.error { color: #f87171; }
+    .form-msg.ok { color: var(--accent-green); }
+
+    /* ===== 메인 목차 ===== */
+    .cat-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .cat-bar button {
+      background: var(--panel-bg); color: var(--text-muted);
+      border: 1px solid var(--panel-border);
+      padding: 7px 14px; border-radius: 20px;
+      font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: 0.15s;
+    }
+    .cat-bar button.active { background: var(--accent-blue); color: #0f172a; border-color: var(--accent-blue); }
+    .song-table-wrap {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    table.song-table { width: 100%; border-collapse: collapse; }
+    .song-table th {
+      text-align: left; font-size: 0.8rem; color: var(--text-muted);
+      padding: 10px 16px; border-bottom: 1px solid var(--panel-border);
+      background: rgba(15, 23, 42, 0.6);
+    }
+    .song-table td {
+      padding: 11px 16px; font-size: 0.94rem;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+    .song-table tr:last-child td { border-bottom: none; }
+    .song-table tbody tr { cursor: pointer; transition: background 0.12s; }
+    .song-table tbody tr:hover { background: rgba(56, 189, 248, 0.08); }
+    .song-no {
+      display: inline-block; min-width: 40px;
+      color: var(--accent-gold); font-weight: 800; font-variant-numeric: tabular-nums;
+    }
+    .cat-tag {
+      font-size: 0.75rem; padding: 2px 9px; border-radius: 10px;
+      background: rgba(56, 189, 248, 0.15); color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .empty-hint { padding: 40px; text-align: center; color: var(--text-muted); }
+    .cols-2 .song-table-wrap { max-width: 760px; }
+    .cols-3 .song-table-wrap { max-width: 100%; }
+    .list-columns {
+      column-count: 3; column-gap: 18px;
+    }
+    @media (max-width: 1000px) { .list-columns { column-count: 2; } }
+    @media (max-width: 640px) { .list-columns { column-count: 1; } }
+    .list-columns .song-table-wrap {
+      break-inside: avoid;
+      margin-bottom: 18px;
+    }
+
+    /* 관리자 곡 추가 폼 */
+    .admin-box {
+      background: var(--panel-bg);
+      border: 1px dashed var(--accent-gold);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    .admin-box.visible { display: block; }
+    .admin-box h3 { font-size: 0.95rem; color: var(--accent-gold); margin-bottom: 10px; }
+    .admin-box .fields { display: flex; gap: 10px; flex-wrap: wrap; }
+    .admin-box input, .admin-box select {
+      background: #0f172a; border: 1px solid #475569;
+      color: var(--text-main); padding: 8px 10px; border-radius: 6px;
+      font-size: 0.88rem; flex: 1; min-width: 140px;
+    }
+    .admin-box .btn-add {
+      background: var(--accent-gold); color: #0f172a; border: none;
+      padding: 8px 18px; border-radius: 6px; font-weight: 800; cursor: pointer;
+    }
+    .row-del {
+      background: none; border: none; color: #ef4444; cursor: pointer; font-size: 0.85rem;
+    }
+
+    /* ===== 재생 페이지 ===== */
+    .player-panel {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .player-song-title { font-size: 1.25rem; font-weight: 800; margin-bottom: 4px; }
+    .player-song-sub { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 14px; }
+    .control-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .control-row button {
+      background: #0f172a; color: var(--text-main);
+      border: 1px solid #475569;
+      padding: 8px 14px; border-radius: 8px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.15s;
+    }
+    .control-row button:hover { background: #334155; }
+    .control-row button:active { transform: scale(0.97); }
+    .control-row button.play-btn {
+      background: var(--accent-green); color: #052e16; border-color: var(--accent-green); font-weight: 800;
+    }
+    .control-row button.stop-btn { background: #ef4444; color: white; border-color: #ef4444; }
+    .control-row button.loop-btn.active,
+    .control-row button.melody-btn.active { background: var(--accent-gold); color: #0f172a; border-color: var(--accent-gold); }
+    .status-line {
+      margin-top: 10px; font-size: 0.85rem; color: var(--text-muted);
+      display: flex; gap: 18px; flex-wrap: wrap;
+    }
+    .status-line strong { color: var(--accent-blue); }
+
+    /* 트랙 역할 패널 */
     #track-panel {
       background: #172033;
-      border-bottom: 1px solid #293548;
-      padding: 10px 20px;
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 14px 20px;
       display: none;
       flex-direction: column;
       gap: 4px;
-      max-height: 190px;
+      max-height: 240px;
       overflow-y: auto;
+      margin-bottom: 16px;
     }
     #track-panel.visible { display: flex; }
     .track-panel-title {
-      font-size: 0.85rem;
-      color: var(--accent-blue);
-      font-weight: 700;
-      letter-spacing: 1px;
-      margin-bottom: 2px;
+      font-size: 0.85rem; color: var(--accent-blue);
+      font-weight: 700; letter-spacing: 1px; margin-bottom: 2px;
     }
     .track-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 0.88rem;
-      padding: 4px 10px;
-      border-radius: 6px;
+      display: flex; align-items: center; gap: 16px;
+      font-size: 0.88rem; padding: 4px 10px; border-radius: 6px;
     }
     .track-row:nth-child(odd) { background: rgba(15, 23, 42, 0.55); }
-    .track-name {
-      min-width: 190px;
-      color: var(--text-muted);
-      transition: 0.2s;
-    }
+    .track-name { min-width: 190px; color: var(--text-muted); transition: 0.2s; }
     .track-name strong { color: var(--text-main); }
-    .track-row.muted .track-name {
-      opacity: 0.4;
-      text-decoration: line-through;
-    }
+    .track-row.muted .track-name { opacity: 0.4; text-decoration: line-through; }
     .track-row select {
-      background: #0f172a;
-      color: var(--text-main);
-      border: 1px solid #475569;
-      border-left-width: 4px;
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
+      background: #0f172a; color: var(--text-main);
+      border: 1px solid #475569; border-left-width: 4px;
+      border-radius: 6px; padding: 4px 8px;
+      font-size: 0.88rem; font-weight: 600; cursor: pointer;
     }
-    .track-row select:focus { outline: 1px solid var(--accent-blue); }
     .mute-label {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      cursor: pointer;
-      color: var(--text-muted);
-      user-select: none;
+      display: flex; align-items: center; gap: 5px;
+      cursor: pointer; color: var(--text-muted); user-select: none;
     }
     .mute-label input { accent-color: #ef4444; cursor: pointer; }
     .track-row.muted .mute-label { color: #ef4444; font-weight: 700; }
+
+    /* ===== 플레이리스트 ===== */
+    .pl-layout { display: flex; gap: 18px; flex-wrap: wrap; }
+    .pl-col { flex: 1; min-width: 300px; }
+    .pl-create { display: flex; gap: 8px; margin-bottom: 14px; }
+    .pl-create input {
+      flex: 1; background: #0f172a; border: 1px solid #475569;
+      color: var(--text-main); padding: 9px 12px; border-radius: 8px; font-size: 0.9rem;
+    }
+    .pl-create button {
+      background: var(--accent-green); color: #052e16; border: none;
+      padding: 9px 16px; border-radius: 8px; font-weight: 800; cursor: pointer;
+    }
+    .pl-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--panel-bg); border: 1px solid var(--panel-border);
+      border-radius: 10px; padding: 12px 16px; margin-bottom: 8px;
+      cursor: pointer; transition: 0.15s;
+    }
+    .pl-item:hover { border-color: var(--accent-blue); }
+    .pl-item .pl-name { font-weight: 700; }
+    .pl-item .pl-count { color: var(--text-muted); font-size: 0.82rem; }
+    .pl-item .pl-actions { display: flex; gap: 6px; }
+    .pl-item .pl-actions button {
+      background: #0f172a; border: 1px solid #475569; color: var(--text-muted);
+      padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; cursor: pointer;
+    }
+    .pl-item .pl-actions button.play { color: var(--accent-green); border-color: var(--accent-green); }
+    .song-pick-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 14px; border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+      font-size: 0.9rem;
+    }
+    .song-pick-item button {
+      background: rgba(56, 189, 248, 0.15); color: var(--accent-blue);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 3px 12px; border-radius: 6px; font-size: 0.8rem; cursor: pointer;
+    }
+
+    /* ===== My 페이지 ===== */
+    .my-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 16px;
+      max-width: 560px;
+    }
+    .my-card h3 { font-size: 1.05rem; margin-bottom: 12px; color: var(--accent-blue); }
+    .info-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 0.92rem; border-bottom: 1px solid rgba(51, 65, 85, 0.5); }
+    .info-row:last-child { border-bottom: none; }
+    .info-row .k { color: var(--text-muted); }
+    .donate-msg {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.12), rgba(251, 191, 36, 0.04));
+      border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+    .donate-msg h3 { color: var(--accent-gold); }
+    .donate-msg p { font-size: 0.92rem; line-height: 1.7; color: var(--text-main); }
+    .donate-msg .thanks { margin-top: 10px; color: var(--accent-gold); font-weight: 700; }
+
+    .hidden { display: none !important; }
   </style>
-  <meta property="og:image" content="https://bolt.new/static/og_default.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://bolt.new/static/og_default.png">
 </head>
 <body>
 
-  <header>
-    <div class="song-badge">
-      <span class="song-no">No. 055</span>
-      <span class="song-title" id="header-title">你是我一切 (You Are My All in All)</span>
+  <!-- ===== 로그인 페이지 ===== -->
+  <div id="page-login" class="page active">
+    <div class="login-card">
+      <h1>찬양 반주기</h1>
+      <div class="sub" id="login-sub">이메일로 로그인하세요</div>
+      <div class="form-msg" id="login-msg"></div>
+      <input type="text" id="input-display-name" placeholder="표시 이름" style="display:none" />
+      <input type="email" id="input-email" placeholder="이메일" autocomplete="email" />
+      <input type="password" id="input-password" placeholder="비밀번호 (6자 이상)" autocomplete="current-password" />
+      <button class="btn-main" id="btn-auth-submit">로그인</button>
+      <button class="login-toggle" id="btn-auth-toggle">계정이 없나요? 회원가입</button>
     </div>
-    <div class="status-pills">
-      <div class="pill">KEY: <span id="display-key">F</span> (<span id="display-transpose">0</span>)</div>
-      <div class="pill">TEMPO: <span id="display-bpm">72</span> BPM</div>
-      <div class="pill">MEASURE: <span id="display-measure">Ready</span></div>
+  </div>
+
+  <!-- ===== 로그인 후 앱 ===== -->
+  <header id="app-header" class="hidden">
+    <div class="app-title">🎵 찬양 반주기</div>
+    <nav class="nav-tabs">
+      <button data-page="main" class="active">목차</button>
+      <button data-page="player">재생</button>
+      <button data-page="playlist">플레이리스트</button>
+      <button data-page="my">My</button>
+    </nav>
+    <div class="user-chip">
+      <span id="chip-name"></span>
+      <span class="badge-admin hidden" id="chip-admin">관리자</span>
+      <button id="btn-logout">로그아웃</button>
     </div>
   </header>
 
-  <div class="loader-bar">
-    <label>📄 1. 시벨리우스 XML 불러오기 <input type="file" id="xml-input" accept=".xml,.musicxml" /></label>
-    <label>🎹 2. 로직 MIDI(.mid) 불러오기 <input type="file" id="mid-input" accept=".mid,.midi" /></label>
-    <div class="intro-input">
-      <span>전주(Intro) 길이:</span>
-      <input type="number" id="intro-measures" value="4" min="0" max="32" />
-      <span>마디</span>
-    </div>
-    <span id="file-status" style="color: #38bdf8;">파일을 선택하면 악보와 반주가 준비됩니다.</span>
-  </div>
-
-  <!-- MIDI 트랙 역할 설정 패널 -->
-  <div id="track-panel">
-    <div class="track-panel-title">🎼 MIDI 트랙 역할 설정 (역할 선택 · 음소거)</div>
-    <div id="track-rows"></div>
-  </div>
-
-  <main>
-    <!-- 전주(Intro) 구간 타이틀 화면 -->
-    <div id="intro-overlay">
-      <div class="intro-sub">INTRO · 前奏</div>
-      <div class="intro-main-title" id="overlay-title">你是我一切</div>
-      <div class="intro-pinyin">Nǐ Shì Wǒ Yī Qiè</div>
-      <div class="intro-meta-box">
-        <div>原调: <strong>F Major</strong></div>
-        <div>拍号: <strong>4/4</strong></div>
-        <div>速度: <strong id="overlay-bpm">72 BPM</strong></div>
+  <main id="app-main" class="hidden">
+    <!-- ===== 1. 메인 목차 ===== -->
+    <section class="page active" id="page-main">
+      <div class="page-title">곡 목차</div>
+      <div class="admin-box" id="admin-box">
+        <h3>관리자: 새 곡 추가</h3>
+        <div class="fields">
+          <input type="text" id="song-title" placeholder="곡 제목" />
+          <input type="text" id="song-lyric" placeholder="첫 줄 가사 (정렬 기준)" />
+          <select id="song-category"></select>
+          <button class="btn-add" id="btn-add-song">추가</button>
+        </div>
       </div>
-      <div class="countdown-dots" id="countdown-dots">
-        <div class="dot" id="dot-1"></div>
-        <div class="dot" id="dot-2"></div>
-        <div class="dot" id="dot-3"></div>
-        <div class="dot" id="dot-4"></div>
-      </div>
-    </div>
+      <div class="cat-bar" id="cat-bar"></div>
+      <div id="song-list-area"></div>
+    </section>
 
-    <!-- 악보 렌더링 컨테이너 -->
-    <div id="osmd-container"></div>
+    <!-- ===== 2. 재생 페이지 ===== -->
+    <section class="page" id="page-player">
+      <div class="page-title">재생</div>
+      <div class="player-panel">
+        <div class="player-song-title" id="player-title">선택된 곡이 없습니다</div>
+        <div class="player-song-sub" id="player-sub">목차에서 곡을 선택하거나 MIDI 파일을 불러오세요</div>
+        <div class="control-row">
+          <button class="play-btn" id="btn-play">▶ 재생</button>
+          <button class="stop-btn" id="btn-stop">■ 정지</button>
+          <button class="loop-btn" id="btn-loop">🔁 구간 반복: OFF</button>
+          <button class="melody-btn active" id="btn-melody">🎵 멜로디 ON</button>
+          <button id="btn-key-down">Key -</button>
+          <button id="btn-key-up">Key +</button>
+          <button id="btn-bpm-down">BPM -</button>
+          <button id="btn-bpm-up">BPM +</button>
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.85rem;color:var(--text-muted);cursor:pointer;">
+            MIDI 파일 <input type="file" id="mid-input" accept=".mid,.midi" style="display:none" />
+            <span style="background:#0f172a;border:1px solid #475569;padding:5px 12px;border-radius:6px;">불러오기</span>
+          </label>
+        </div>
+        <div class="status-line">
+          <span>KEY: <strong id="display-key">F</strong> (<span id="display-transpose">0</span>)</span>
+          <span>TEMPO: <strong id="display-bpm">72</strong> BPM</span>
+          <span>구간: <strong id="display-measure">Ready</strong></span>
+        </div>
+      </div>
+
+      <div id="track-panel">
+        <div class="track-panel-title">🎼 MIDI 트랙 역할 설정 (역할 선택 · 음소거)</div>
+        <div id="track-rows"></div>
+      </div>
+    </section>
+
+    <!-- ===== 3. 플레이리스트 ===== -->
+    <section class="page" id="page-playlist">
+      <div class="page-title">플레이리스트</div>
+      <div class="pl-layout">
+        <div class="pl-col">
+          <div class="pl-create">
+            <input type="text" id="pl-name" placeholder="새 플레이리스트 이름" />
+            <button id="btn-pl-create">만들기</button>
+          </div>
+          <div id="pl-list"></div>
+        </div>
+        <div class="pl-col">
+          <div class="song-table-wrap">
+            <table class="song-table">
+              <thead><tr><th style="width:44px">No.</th><th>곡 제목</th><th style="width:90px"></th></tr></thead>
+              <tbody id="pl-song-picker"><tr><td colspan="3" class="empty-hint">플레이리스트를 선택하세요</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 4. My 페이지 ===== -->
+    <section class="page" id="page-my">
+      <div class="page-title">My</div>
+      <div class="my-card">
+        <h3>내 정보</h3>
+        <div class="info-row"><span class="k">표시 이름</span><span id="my-name"></span></div>
+        <div class="info-row"><span class="k">이메일</span><span id="my-email"></span></div>
+        <div class="info-row"><span class="k">권한</span><span id="my-role"></span></div>
+        <div class="info-row"><span class="k">가입일</span><span id="my-joined"></span></div>
+      </div>
+      <div class="my-card donate-msg">
+        <h3>후원 안내</h3>
+        <p>
+          이 찬양 반주기는 하나님 나라를 섬기는 마음으로 만들어졌습니다.<br />
+          끝까지 읽어주시는 여러분 덕분에 오늘도 찬양이 이어집니다.<br />
+          서비스 유지와 개선에 큰 힘이 되고 싶다면, 소정의 후원은 언제나 환영합니다.<br />
+          후원 금액은 서버 유지비와 새로운 기능 개발에 사용됩니다.
+        </p>
+        <p class="thanks">함께 찬양해 주셔서 감사합니다. 🙏</p>
+      </div>
+    </section>
   </main>
 
-  <footer>
-    <!-- 재생 컨트롤 -->
-    <div class="control-group">
-      <button class="play-btn" id="btn-play">▶ 재생</button>
-      <button class="stop-btn" id="btn-stop">■ 정지</button>
-    </div>
-
-    <!-- 섹션 점프 및 구간 반복 -->
-    <div class="control-group" id="section-controls">
-      <button class="section-btn" data-start="1" data-end="8" data-name="Verse">Verse (A: 1~8)</button>
-      <button class="section-btn" data-start="9" data-end="16" data-name="Chorus">Chorus (B: 9~16)</button>
-      <button class="loop-btn" id="btn-loop">🔁 선택구간 반복: OFF</button>
-    </div>
-
-    <!-- 키(Key), 템포, 멜로디 조절 -->
-    <div class="control-group">
-      <button id="btn-key-down">Key -</button>
-      <button id="btn-key-up">Key +</button>
-      <button id="btn-bpm-down">BPM -</button>
-      <button id="btn-bpm-up">BPM +</button>
-      <button class="melody-btn active" id="btn-melody">🎵 멜로디 ON</button>
-    </div>
-  </footer>
-
   <script>
-    const osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("osmd-container", {
-      autoResize: true,
-      drawTitle: false,
-      drawPartNames: false,
-      followCursor: true
-    });
+    const supabase = window.supabase.createClient(
+      "https://dqlwbehpzztfidxqerox.supabase.co",
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRxbHdiZWhwenp0ZmlkeHFlcm94Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MjQ1OTAsImV4cCI6MjExMjMwMDU5MH0.8OdYVcH_r1wYvW8FddCgMyHs-6Ghn8D7i13j8osHcdk"
+    );
 
+    // ===================== 전역 상태 =====================
+    let currentUser = null;
+    let profile = null;           // { id, email, display_name, role }
+    let categories = [];
+    let songs = [];               // 목차
+    let activeCategoryId = null;  // null = 전체
+    let currentSong = null;       // 재생 페이지에서 선택된 곡
+    let playlistMode = null;      // 열려있는 플레이리스트 id
+
+    // 재생 엔진 상태
     const KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-    let baseKeyIndex = 5; // F Major
+    let baseKeyIndex = 5;
     let transpose = 0;
     let bpm = 72;
     let isPlaying = false;
     let isLooping = false;
     let melodyOn = true;
-    let activeSection = null; // { start: 1, end: 8, name: 'Verse' }
     let parsedMidi = null;
-    let trackSettings = [];  // [{ role, muted }] 트랙별 설정
-    let trackChannels = [];  // 재생 시 트랙별 사운드 채널 { gain, nodes, role }
-    let melodySynthRefs = [];// 멜로디 역할 신디사이저 (하단 멜로디 ON/OFF 연동)
+    let trackSettings = [];
+    let trackChannels = [];
+    let melodySynthRefs = [];
+    let progressTimer = null;
 
     const ROLE_OPTIONS = [
       ["melody", "멜로디 (Melody)"],
@@ -415,20 +513,264 @@
       melody: "#8b5cf6", piano: "#38bdf8", bass: "#f97316",
       drums: "#ef4444", strings: "#22c55e", accomp: "#fbbf24"
     };
-    let progressTimer = null;
 
-    // 1. 시벨리우스 XML 로드 및 섹션 자동 감지
-    document.getElementById("xml-input").addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const xmlText = await file.text();
-      await osmd.load(xmlText);
-      osmd.render();
-      osmd.cursor.show();
-      document.getElementById("file-status").textContent = `악보 로드 완료: ${file.name}`;
+    const $ = (id) => document.getElementById(id);
+
+    // ===================== 화면 전환 =====================
+    function showPage(name) {
+      document.querySelectorAll(".nav-tabs button").forEach(b =>
+        b.classList.toggle("active", b.dataset.page === name));
+      document.querySelectorAll("main .page").forEach(p =>
+        p.classList.toggle("active", p.id === `page-${name}`));
+      if (name === "main") loadSongs();
+      if (name === "playlist") loadPlaylists();
+      if (name === "my") renderMyPage();
+    }
+
+    document.querySelectorAll(".nav-tabs button").forEach(btn =>
+      btn.addEventListener("click", () => showPage(btn.dataset.page)));
+
+    // ===================== 인증 =====================
+    let isSignUp = false;
+    const loginMsg = $("login-msg");
+
+    $("btn-auth-toggle").addEventListener("click", () => {
+      isSignUp = !isSignUp;
+      $("btn-auth-submit").textContent = isSignUp ? "회원가입" : "로그인";
+      $("login-sub").textContent = isSignUp ? "새 계정을 만드세요" : "이메일로 로그인하세요";
+      $("input-display-name").style.display = isSignUp ? "block" : "none";
+      $("btn-auth-toggle").textContent = isSignUp ? "이미 계정이 있나요? 로그인" : "계정이 없나요? 회원가입";
+      loginMsg.textContent = "";
+      loginMsg.className = "form-msg";
     });
 
-    // 2. 로직 MIDI 로드 → 트랙 자동 분석 & 역할 기본값 추천
+    $("btn-auth-submit").addEventListener("click", async () => {
+      const email = $("input-email").value.trim();
+      const password = $("input-password").value;
+      const name = $("input-display-name").value.trim();
+      loginMsg.textContent = "";
+      loginMsg.className = "form-msg";
+      if (!email || !password || (isSignUp && !name)) {
+        loginMsg.textContent = "모든 항목을 입력해 주세요.";
+        loginMsg.classList.add("error");
+        return;
+      }
+      try {
+        if (isSignUp) {
+          const { error } = await supabase.auth.signUp({
+            email, password,
+            options: { data: { display_name: name } }
+          });
+          if (error) throw error;
+          loginMsg.textContent = "회원가입 완료! 자동 로그인합니다.";
+          loginMsg.classList.add("ok");
+          await refreshSession();
+          enterApp();
+        } else {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          await refreshSession();
+          enterApp();
+        }
+      } catch (err) {
+        loginMsg.textContent = err.message === "Invalid login credentials"
+          ? "이메일 또는 비밀번호가 올바르지 않습니다."
+          : (err.message || "오류가 발생했습니다.");
+        loginMsg.classList.add("error");
+      }
+    });
+
+    $("btn-logout").addEventListener("click", async () => {
+      await supabase.auth.signOut();
+      currentUser = null;
+      profile = null;
+      $("app-header").classList.add("hidden");
+      $("app-main").classList.add("hidden");
+      $("page-login").classList.add("active");
+      document.querySelectorAll("main .page").forEach(p => p.classList.remove("active"));
+    });
+
+    async function refreshSession() {
+      const { data } = await supabase.auth.getSession();
+      currentUser = data?.session?.user || null;
+      if (currentUser) {
+        const { data: p } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", currentUser.id)
+          .maybeSingle();
+        profile = p || null;
+      }
+    }
+
+    function enterApp() {
+      if (!currentUser) return;
+      $("page-login").classList.remove("active");
+      $("app-header").classList.remove("hidden");
+      $("app-main").classList.remove("hidden");
+      $("chip-name").textContent = profile?.display_name || currentUser.email;
+      $("chip-admin").classList.toggle("hidden", profile?.role !== "admin");
+      $("admin-box").classList.toggle("visible", profile?.role === "admin");
+      showPage("main");
+    }
+
+    supabase.auth.onAuthStateChange((event) => {
+      (async () => {
+        if (event === "SIGNED_OUT") {
+          currentUser = null;
+          profile = null;
+        } else if (event === "INITIAL_SESSION" && currentUser === null) {
+          await refreshSession();
+          if (currentUser) enterApp();
+        }
+      })();
+    });
+
+    // ===================== 메인 목차 =====================
+    async function loadCategories() {
+      const { data, error } = await supabase
+        .from("categories")
+        .select("*")
+        .order("sort_order");
+      if (error) { console.error(error); return; }
+      categories = data || [];
+      const bar = $("cat-bar");
+      bar.innerHTML = "";
+      const allBtn = document.createElement("button");
+      allBtn.textContent = "전체";
+      allBtn.className = activeCategoryId === null ? "active" : "";
+      allBtn.addEventListener("click", () => { activeCategoryId = null; renderCatBar(); renderSongTable(); });
+      bar.appendChild(allBtn);
+      categories.forEach(c => {
+        const b = document.createElement("button");
+        b.textContent = c.name;
+        b.className = activeCategoryId === c.id ? "active" : "";
+        b.addEventListener("click", () => { activeCategoryId = c.id; renderCatBar(); renderSongTable(); });
+        bar.appendChild(b);
+      });
+      // 관리자 폼의 카테고리 셀렉트
+      const sel = $("song-category");
+      sel.innerHTML = "";
+      categories.forEach(c => {
+        const o = document.createElement("option");
+        o.value = c.id;
+        o.textContent = c.name;
+        sel.appendChild(o);
+      });
+    }
+    function renderCatBar() { loadCategoriesRenderOnly(); }
+    function loadCategoriesRenderOnly() {
+      const bar = $("cat-bar");
+      const current = activeCategoryId;
+      bar.innerHTML = "";
+      const mk = (label, id) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.className = current === id ? "active" : "";
+        b.addEventListener("click", () => { activeCategoryId = id; loadCategoriesRenderOnly(); renderSongTable(); });
+        bar.appendChild(b);
+      };
+      mk("전체", null);
+      categories.forEach(c => mk(c.name, c.id));
+    }
+
+    async function loadSongs() {
+      const { data, error } = await supabase
+        .from("songs")
+        .select("*, categories(name)")
+        .order("first_lyric_line", { ascending: true });
+      if (error) { console.error(error); return; }
+      songs = data || [];
+      loadCategoriesRenderOnly();
+      renderSongTable();
+    }
+
+    // 첫 줄 가사 알파벳 순 넘버링: 전체 곡을 첫 줄 가사 기준 정렬 후 1,2,3...
+    function renderSongTable() {
+      const area = $("song-list-area");
+      area.innerHTML = "";
+      const filtered = activeCategoryId
+        ? songs.filter(s => s.category_id === activeCategoryId)
+        : songs;
+      // 첫 줄 가사 알파벳(사전) 순 정렬 후 넘버링
+      const sorted = [...filtered].sort((a, b) =>
+        (a.first_lyric_line || a.title).localeCompare(b.first_lyric_line || b.title, "ko"));
+      const isAdmin = profile?.role === "admin";
+
+      const wrap = document.createElement("div");
+      wrap.className = "song-table-wrap";
+      const table = document.createElement("table");
+      table.className = "song-table";
+      const thead = document.createElement("thead");
+      thead.innerHTML = `<tr><th style="width:60px">No.</th><th>곡 제목</th><th>첫 줄 가사</th><th style="width:110px">분류</th>${isAdmin ? '<th style="width:60px"></th>' : ""}</tr>`;
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+
+      if (sorted.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td colspan="5" class="empty-hint">아직 등록된 곡이 없습니다.</td>`;
+        tbody.appendChild(tr);
+      }
+      sorted.forEach((song, i) => {
+        const tr = document.createElement("tr");
+        const tdNo = document.createElement("td");
+        tdNo.innerHTML = `<span class="song-no">${i + 1}</span>`;
+        const tdTitle = document.createElement("td");
+        tdTitle.textContent = song.title;
+        const tdLyric = document.createElement("td");
+        tdLyric.textContent = song.first_lyric_line || "-";
+        tdLyric.style.color = "var(--text-muted)";
+        const tdCat = document.createElement("td");
+        tdCat.innerHTML = `<span class="cat-tag">${song.categories?.name || "-"}</span>`;
+        tr.appendChild(tdNo); tr.appendChild(tdTitle); tr.appendChild(tdLyric); tr.appendChild(tdCat);
+
+        if (isAdmin) {
+          const tdDel = document.createElement("td");
+          const delBtn = document.createElement("button");
+          delBtn.className = "row-del";
+          delBtn.textContent = "삭제";
+          delBtn.addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            const { error } = await supabase.from("songs").delete().eq("id", song.id);
+            if (error) { alert("삭제 권한이 없습니다."); return; }
+            loadSongs();
+          });
+          tdDel.appendChild(delBtn);
+          tr.appendChild(tdDel);
+        }
+
+        tr.addEventListener("click", () => {
+          currentSong = song;
+          $("player-title").textContent = song.title;
+          $("player-sub").textContent = `${song.categories?.name || ""} · 첫 줄: ${song.first_lyric_line || "-"}`;
+          showPage("player");
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      area.appendChild(wrap);
+    }
+
+    // 관리자: 곡 추가
+    $("btn-add-song").addEventListener("click", async () => {
+      const title = $("song-title").value.trim();
+      const lyric = $("song-lyric").value.trim();
+      const categoryId = $("song-category").value;
+      if (!title) { alert("곡 제목을 입력해 주세요."); return; }
+      const { error } = await supabase.from("songs").insert({
+        title,
+        first_lyric_line: lyric,
+        category_id: categoryId || null,
+        uploaded_by: currentUser?.id
+      });
+      if (error) { alert("추가 실패: " + error.message); return; }
+      $("song-title").value = "";
+      $("song-lyric").value = "";
+      loadSongs();
+    });
+
+    // ===================== 재생 페이지 (MIDI) =====================
     document.getElementById("mid-input").addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -440,10 +782,9 @@
       }
       trackSettings = buildDefaultSettings(parsedMidi);
       renderTrackPanel();
-      document.getElementById("file-status").textContent = `MIDI 로드 완료 (${parsedMidi.tracks.length}트랙, ${bpm} BPM) - 트랙 역할을 확인하세요`;
+      $("player-sub").textContent = `MIDI 로드 완료 (${parsedMidi.tracks.length}트랙, ${bpm} BPM)`;
     });
 
-    // 채널 10번(인덱스 9)은 드럼, 트랙 순서와 평균 음높이로 역할 자동 추천
     function buildDefaultSettings(midi) {
       const roles = midi.tracks.map((t, idx) => {
         if (t.channel === 9) return "drums";
@@ -457,12 +798,12 @@
         if (avg < lowestAvg) { lowestAvg = avg; bassIdx = idx; }
       });
       if (bassIdx > 0) roles[bassIdx] = "bass";
-      return midi.tracks.map(() => ({ role: "piano", muted: false })).map((s, idx) => ({ ...s, role: roles[idx] }));
+      return midi.tracks.map((t, idx) => ({ role: roles[idx], muted: false }));
     }
 
     function renderTrackPanel() {
-      const panel = document.getElementById("track-panel");
-      const rows = document.getElementById("track-rows");
+      const panel = $("track-panel");
+      const rows = $("track-rows");
       rows.innerHTML = "";
       parsedMidi.tracks.forEach((track, idx) => {
         const setting = trackSettings[idx];
@@ -488,7 +829,7 @@
         select.addEventListener("change", () => {
           setting.role = select.value;
           select.style.borderLeftColor = ROLE_COLORS[setting.role];
-          if (isPlaying) startPlayback(null); // 역할 변경 시 새 사운드로 즉시 반영
+          if (isPlaying) startPlayback();
         });
 
         const muteLabel = document.createElement("label");
@@ -513,35 +854,20 @@
       panel.classList.add("visible");
     }
 
-    // 3. MIDI 스케줄링 및 재생 시작
-    async function startPlayback(startScoreMeasure = null) {
+    async function startPlayback() {
       await Tone.start();
       stopPlayback(false);
-
-      const introMeasures = parseInt(document.getElementById("intro-measures").value, 10) || 0;
-      const secondsPerMeasure = (60 / bpm) * 4; // 4/4박자 기준
-
-      // 시작 위치 계산 (초 단위)
-      let startTimeSec = 0;
-      if (startScoreMeasure !== null) {
-        startTimeSec = (introMeasures + (startScoreMeasure - 1)) * secondsPerMeasure;
-      }
-
       Tone.Transport.bpm.value = bpm;
       Tone.Transport.cancel();
-
-      // 트랙별 사운드 채널 초기화 (역할별 신디사이저 + 음소거 게인)
       buildChannels();
 
       if (parsedMidi) {
         parsedMidi.tracks.forEach((track, idx) => {
           const channel = trackChannels[idx];
           const role = channel.role;
-
           track.notes.forEach(note => {
             Tone.Transport.schedule((time) => {
               if (role === "drums") {
-                // 드럼은 조옮김의 영향을 받지 않는 타악기로 재생
                 playDrumNote(channel.nodes, note.midi, time, note.velocity);
               } else {
                 const transposedMidi = note.midi + transpose;
@@ -554,41 +880,30 @@
       }
 
       isPlaying = true;
-      Tone.Transport.start("+0.05", startTimeSec);
+      Tone.Transport.start("+0.05");
 
-      // 실시간 UI / 악보 커서 / 구간 반복 체크 루프
       progressTimer = setInterval(() => {
         if (!isPlaying) return;
         const currentSec = Tone.Transport.seconds;
-        const totalMeasure = Math.floor(currentSec / secondsPerMeasure) + 1;
-        const beatInMeasure = Math.floor((currentSec % secondsPerMeasure) / (60 / bpm)) + 1;
-
-        const introOverlay = document.getElementById("intro-overlay");
-
-        // 전주(Intro) 구간 처리
-        if (totalMeasure <= introMeasures) {
-          introOverlay.classList.add("active");
-          document.getElementById("display-measure").textContent = `Intro ${totalMeasure}/${introMeasures}`;
-          // 카운트다운 점 점등
-          for (let i = 1; i <= 4; i++) {
-            document.getElementById(`dot-${i}`).classList.toggle("lit", i <= beatInMeasure);
-          }
-        } else {
-          // 본곡 악보 구간 처리
-          introOverlay.classList.remove("active");
-          const scoreMeasure = totalMeasure - introMeasures;
-          document.getElementById("display-measure").textContent = `${scoreMeasure}마디 (${beatInMeasure}박)`;
-
-          // 구간 반복 체크
-          if (isLooping && activeSection && scoreMeasure > activeSection.end) {
-            const loopStartSec = (introMeasures + (activeSection.start - 1)) * secondsPerMeasure;
-            Tone.Transport.seconds = loopStartSec;
-          }
+        const totalMeasure = Math.floor(currentSec / ((60 / bpm) * 4)) + 1;
+        const beatInMeasure = Math.floor((currentSec % ((60 / bpm) * 4)) / (60 / bpm)) + 1;
+        $("display-measure").textContent = `${totalMeasure}마디 (${beatInMeasure}박)`;
+        if (isLooping) {
+          // 데모 구간: 8마디 단위 반복
+          if (totalMeasure > 8) Tone.Transport.seconds = 0;
         }
       }, 60);
     }
 
-    // 역할별 사운드 채널 생성
+    function stopPlayback(resetUi = true) {
+      isPlaying = false;
+      Tone.Transport.stop();
+      clearInterval(progressTimer);
+      if (resetUi) {
+        $("display-measure").textContent = "Ready";
+      }
+    }
+
     function buildChannels() {
       trackChannels.forEach(c => {
         c.nodes.forEach(n => n.dispose());
@@ -604,9 +919,7 @@
         const nodes = [];
 
         if (setting.role === "drums") {
-          const kick = new Tone.MembraneSynth({
-            pitchDecay: 0.05, octaves: 6, volume: -2
-          }).connect(gain);
+          const kick = new Tone.MembraneSynth({ pitchDecay: 0.05, octaves: 6, volume: -2 }).connect(gain);
           const snare = new Tone.NoiseSynth({
             noise: { type: "white" },
             envelope: { attack: 0.001, decay: 0.2, sustain: 0 },
@@ -643,23 +956,19 @@
           nodes.push(mel);
         } else if (setting.role === "accomp") {
           const acc = new Tone.PolySynth(Tone.Synth, {
-            oscillator: { type: "sine" },
-            volume: -8
+            oscillator: { type: "sine" }, volume: -8
           }).connect(gain);
           nodes.push(acc);
-        } else { // piano
+        } else {
           const piano = new Tone.PolySynth(Tone.Synth, {
-            oscillator: { type: "triangle" },
-            volume: -10
+            oscillator: { type: "triangle" }, volume: -10
           }).connect(gain);
           nodes.push(piano);
         }
-
         trackChannels[idx] = { gain, nodes, role: setting.role };
       });
     }
 
-    // 드럼 노트: 음높이 대역에 따라 킥/스네어/하이햇으로 분기
     function playDrumNote(nodes, midi, time, velocity) {
       const [kick, snare, hat] = nodes;
       if (midi <= 36) {
@@ -671,80 +980,187 @@
       }
     }
 
-    function stopPlayback(resetUi = true) {
-      isPlaying = false;
-      Tone.Transport.stop();
-      clearInterval(progressTimer);
-      if (resetUi) {
-        document.getElementById("intro-overlay").classList.remove("active");
-        document.getElementById("display-measure").textContent = "Ready";
-      }
-    }
-
-    // 버튼 이벤트 바인딩
-    document.getElementById("btn-play").addEventListener("click", () => startPlayback(null));
-    document.getElementById("btn-stop").addEventListener("click", () => stopPlayback(true));
-
-    // 섹션 선택 버튼 (Verse / Chorus)
-    document.querySelectorAll(".section-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".section-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeSection = {
-          start: parseInt(btn.dataset.start, 10),
-          end: parseInt(btn.dataset.end, 10),
-          name: btn.dataset.name
-        };
-        if (isPlaying) {
-          startPlayback(activeSection.start);
-        }
-      });
+    $("btn-play").addEventListener("click", () => {
+      if (!parsedMidi) { $("player-sub").textContent = "먼저 MIDI 파일을 불러오세요."; return; }
+      startPlayback();
     });
+    $("btn-stop").addEventListener("click", () => stopPlayback(true));
 
-    // 구간 반복 토글
-    document.getElementById("btn-loop").addEventListener("click", (e) => {
+    $("btn-loop").addEventListener("click", (e) => {
       isLooping = !isLooping;
       e.target.classList.toggle("active", isLooping);
-      e.target.textContent = `🔁 선택구간 반복: ${isLooping ? "ON" : "OFF"}`;
-      if (isLooping && !activeSection) {
-        // 선택된 섹션이 없으면 기본으로 Chorus(B) 선택
-        document.querySelector('[data-name="Chorus"]').click();
-      }
+      e.target.textContent = `🔁 구간 반복: ${isLooping ? "ON" : "OFF"}`;
     });
 
-    // 키(Key) 조절
-    document.getElementById("btn-key-up").addEventListener("click", () => { transpose++; updateDisplays(); });
-    document.getElementById("btn-key-down").addEventListener("click", () => { transpose--; updateDisplays(); });
-
-    // 템포(BPM) 조절
-    document.getElementById("btn-bpm-up").addEventListener("click", () => {
-      bpm += 2;
-      Tone.Transport.bpm.value = bpm;
-      updateDisplays();
-    });
-    document.getElementById("btn-bpm-down").addEventListener("click", () => {
-      bpm = Math.max(40, bpm - 2);
-      Tone.Transport.bpm.value = bpm;
-      updateDisplays();
-    });
-
-    // 멜로디 ON/OFF
-    document.getElementById("btn-melody").addEventListener("click", (e) => {
+    $("btn-melody").addEventListener("click", (e) => {
       melodyOn = !melodyOn;
       e.target.classList.toggle("active", melodyOn);
       e.target.textContent = melodyOn ? "🎵 멜로디 ON" : "🔇 멜로디 OFF";
-      melodySynthRefs.forEach(s => {
-        s.volume.value = melodyOn ? -4 : -100;
-      });
+      melodySynthRefs.forEach(s => { s.volume.value = melodyOn ? -4 : -100; });
     });
 
+    $("btn-key-up").addEventListener("click", () => { transpose++; updateDisplays(); });
+    $("btn-key-down").addEventListener("click", () => { transpose--; updateDisplays(); });
+    $("btn-bpm-up").addEventListener("click", () => { bpm += 2; Tone.Transport.bpm.value = bpm; updateDisplays(); });
+    $("btn-bpm-down").addEventListener("click", () => { bpm = Math.max(40, bpm - 2); Tone.Transport.bpm.value = bpm; updateDisplays(); });
+
     function updateDisplays() {
-      const currentKeyIdx = (baseKeyIndex + (transpose % 12) + 12) % 12;
-      document.getElementById("display-key").textContent = KEYS[currentKeyIdx];
-      document.getElementById("display-transpose").textContent = transpose > 0 ? `+${transpose}` : transpose;
-      document.getElementById("display-bpm").textContent = bpm;
-      document.getElementById("overlay-bpm").textContent = `${bpm} BPM`;
+      const keyIdx = (baseKeyIndex + (transpose % 12) + 12) % 12;
+      $("display-key").textContent = KEYS[keyIdx];
+      $("display-transpose").textContent = transpose > 0 ? `+${transpose}` : transpose;
+      $("display-bpm").textContent = bpm;
     }
+
+    // ===================== 플레이리스트 =====================
+    async function loadPlaylists() {
+      const { data, error } = await supabase
+        .from("playlists")
+        .select("*, playlist_songs(count)")
+        .order("created_at", { ascending: false });
+      if (error) { console.error(error); return; }
+      const list = $("pl-list");
+      list.innerHTML = "";
+      (data || []).forEach(pl => {
+        const item = document.createElement("div");
+        item.className = "pl-item";
+        const info = document.createElement("div");
+        info.innerHTML = `<div class="pl-name">${escapeHtml(pl.name)}</div><div class="pl-count">${pl.playlist_songs?.[0]?.count || 0}곡</div>`;
+        const actions = document.createElement("div");
+        actions.className = "pl-actions";
+
+        const playBtn = document.createElement("button");
+        playBtn.className = "play";
+        playBtn.textContent = "재생";
+        playBtn.addEventListener("click", (ev) => { ev.stopPropagation(); playPlaylist(pl.id); });
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "삭제";
+        delBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          await supabase.from("playlists").delete().eq("id", pl.id);
+          loadPlaylists();
+        });
+        actions.appendChild(playBtn);
+        actions.appendChild(delBtn);
+        item.appendChild(info);
+        item.appendChild(actions);
+        item.addEventListener("click", () => openPlaylist(pl.id));
+        list.appendChild(item);
+      });
+      if ((data || []).length === 0) {
+        list.innerHTML = `<div class="empty-hint">플레이리스트를 만들어 보세요.</div>`;
+      }
+      // 곡 선택 영역 초기화
+      if (playlistMode) openPlaylist(playlistMode); else renderSongPicker(null);
+    }
+
+    $("btn-pl-create").addEventListener("click", async () => {
+      const name = $("pl-name").value.trim();
+      if (!name) return;
+      const { error } = await supabase.from("playlists").insert({ name });
+      if (error) { alert("만들기 실패: " + error.message); return; }
+      $("pl-name").value = "";
+      loadPlaylists();
+    });
+
+    async function openPlaylist(plId) {
+      playlistMode = plId;
+      const { data: plSongs } = await supabase
+        .from("playlist_songs")
+        .select("*, songs(title, first_lyric_line)")
+        .eq("playlist_id", plId)
+        .order("position");
+      const picker = $("pl-song-picker");
+      picker.innerHTML = "";
+      (plSongs || []).forEach((ps, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><span class="song-no">${i + 1}</span></td><td>${escapeHtml(ps.songs?.title || "(삭제된 곡)")}</td>`;
+        const tdDel = document.createElement("td");
+        const del = document.createElement("button");
+        del.className = "row-del";
+        del.textContent = "제거";
+        del.addEventListener("click", async () => {
+          await supabase.from("playlist_songs").delete().eq("id", ps.id);
+          openPlaylist(plId);
+        });
+        tdDel.appendChild(del);
+        tr.appendChild(tdDel);
+        picker.appendChild(tr);
+      });
+      if ((plSongs || []).length === 0) {
+        picker.innerHTML = `<tr><td colspan="3" class="empty-hint">오른쪽 목록에서 곡을 추가하세요</td></tr>`;
+      }
+      renderSongPicker(plId);
+      loadPlaylists();
+    }
+
+    async function renderSongPicker(plId) {
+      if (!songs.length) await loadSongs();
+      const picker = $("pl-song-picker");
+      if (!plId) {
+        picker.innerHTML = `<tr><td colspan="3" class="empty-hint">플레이리스트를 선택하세요</td></tr>`;
+        return;
+      }
+      picker.innerHTML = "";
+      const sorted = [...songs].sort((a, b) =>
+        (a.first_lyric_line || a.title).localeCompare(b.first_lyric_line || b.title, "ko"));
+      sorted.forEach((song, i) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td><span class="song-no">${i + 1}</span></td><td>${escapeHtml(song.title)}</td>`;
+        const tdAdd = document.createElement("td");
+        const add = document.createElement("button");
+        add.textContent = "추가";
+        add.addEventListener("click", async () => {
+          const { count } = await supabase
+            .from("playlist_songs")
+            .select("*", { count: "exact", head: true })
+            .eq("playlist_id", plId);
+          await supabase.from("playlist_songs").insert({ playlist_id: plId, song_id: song.id, position: count || 0 });
+          openPlaylist(plId);
+        });
+        tdAdd.appendChild(add);
+        tr.appendChild(tdAdd);
+        picker.appendChild(tr);
+      });
+    }
+
+    async function playPlaylist(plId) {
+      const { data: plSongs } = await supabase
+        .from("playlist_songs")
+        .select("*, songs(id, title, first_lyric_line, categories(name))")
+        .eq("playlist_id", plId)
+        .order("position");
+      if (!plSongs || plSongs.length === 0) { alert("플레이리스트가 비어 있습니다."); return; }
+      // 첫 곡을 재생 페이지에 올림 (플레이리스트 전체 재생은 순차 큐로 확장 가능)
+      const first = plSongs[0];
+      currentSong = first.songs;
+      $("player-title").textContent = first.songs.title;
+      $("player-sub").textContent = `플레이리스트 재생: ${plSongs.length}곡 중 1번째`;
+      showPage("player");
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s || "";
+      return d.innerHTML;
+    }
+
+    // ===================== My 페이지 =====================
+    function renderMyPage() {
+      $("my-name").textContent = profile?.display_name || "-";
+      $("my-email").textContent = profile?.email || currentUser?.email || "-";
+      $("my-role").textContent = profile?.role === "admin" ? "관리자" : "일반 사용자";
+      const joined = currentUser?.created_at
+        ? new Date(currentUser.created_at).toLocaleDateString("ko-KR")
+        : "-";
+      $("my-joined").textContent = joined;
+    }
+
+    // ===================== 초기화 =====================
+    (async () => {
+      await refreshSession();
+      if (currentUser) enterApp();
+      else $("page-login").classList.add("active");
+    })();
   </script>
 </body>
 </html>
